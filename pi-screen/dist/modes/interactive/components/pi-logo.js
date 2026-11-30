@@ -1,39 +1,113 @@
 import { backgroundAnsi, foregroundAnsi, isAppleTerminalSession, rgbColor } from "@earendil-works/pi-tui";
 import { theme } from "../theme/theme.js";
-// Deeper navy Fairy-eye palette (Zenless Zone Zero).
-const LID = rgbColor(9, 11, 26); // closed-lid interior, deepest navy
-const LID_SHEEN = rgbColor(16, 20, 46); // faint lighter band inside the lid
-const CASING = rgbColor(21, 26, 58); // outer casing ring
-const SEAM = rgbColor(30, 56, 118); // seam between casing and glow
-const GLOW = rgbColor(34, 84, 172); // deep blue glow ring
-const CYAN = rgbColor(68, 168, 232); // cyan rim / iris ring
-const SCLERA = rgbColor(230, 240, 254); // white of the eye
-const PUPIL = rgbColor(8, 10, 24); // pupil
+// Fairy-eye palette sampled to match the deep cobalt, cyan, and blue-white reference artwork.
+const LID = rgbColor(25, 33, 105);
+const CASING = rgbColor(32, 51, 162);
+const SEAM = rgbColor(37, 63, 192);
+const GLOW = rgbColor(43, 82, 222);
+const OUTER_GLOW = rgbColor(42, 73, 125);
+const RIM = rgbColor(157, 220, 250);
+const CYAN = rgbColor(45, 157, 216);
+const IRIS_DARK = rgbColor(28, 108, 177);
+const IRIS_LIGHT = rgbColor(94, 196, 235);
+const SCLERA = rgbColor(239, 248, 255);
+const SCLERA_SHADE = rgbColor(167, 201, 231);
+const PUPIL = rgbColor(27, 39, 105);
+const HIGHLIGHT = rgbColor(250, 253, 255);
 const RESET = "\x1b[0m";
 const COLOR_BY_CELL = {
     L: LID,
-    l: LID_SHEEN,
     N: CASING,
     B: SEAM,
     G: GLOW,
+    g: OUTER_GLOW,
+    R: RIM,
     C: CYAN,
+    I: IRIS_DARK,
+    i: IRIS_LIGHT,
     W: SCLERA,
+    S: SCLERA_SHADE,
     P: PUPIL,
+    H: HIGHLIGHT,
 };
+const GRID_SIZE = 48;
+const CENTER = (GRID_SIZE - 1) / 2;
+const distance = (x, y, cx = CENTER, cy = CENTER) => Math.hypot(x - cx, y - cy);
 /**
- * The Fairy eye logo: a 32x32 pixel grid rendered with half blocks into 16 terminal lines.
- * Each frame is stored as 32 strings of 32 characters; "." is transparent.
- *
- * The frames are successive stages of a blink, from fully open to fully shut:
- *   0 open, 1 mostly open, 2 half shut, 3 nearly shut, 4 a slit, 5 shut.
- * Animation loops should walk 0 -> 5 and back out again, then hold on frame 0.
+ * Draw one 48x48 pixel-art pose. The four poses follow the reference sheet: fully open, angry
+ * half-squint looking left, the same squint looking right, then a slightly wider angry look ahead.
  */
-const FAIRY_EYE_FRAMES = [["................................","...........NCCCCCCCCN...........",".........NCCBBBBBBBBCCN.........",".......NCCBBBGGGGGGBBBCCN.......","......NCBBGGGGGGGGGGGGBBCN......",".....NCBBGGGCCCWWCCCGGGBBCN.....","....NCBGGGCWWWWWWWWWWCGGGBCN....","...NCBGGCCWWWWWWWWWWWWCCGGBCN...","...NBBGCCWWWWWWWWWWWWWWCCGBBN...","..NCBGGCWWWWWWWWWWWWWWWWCGGBCN..","..NBGGCWWWWWWWWWWWWWWWWWWCGGBN..",".NCBGGWWWWWWWCCCCCCWWWWWWWGGBCN.",".NBBGCWWWWWWCCPPPPCCWWWWWWCGBBN.",".NBGGCWWWWWCCPPPPPPCCWWWWWCGGBN.",".NBGGCWWWWWCPPPPPPPPCWWWWWCGGBN.",".NBGGWWWWWWCPPPPPPPPCWWWWWWGGBN.",".NBGGWWWWWWCPPPPPPPPCWWWWWWGGBN.",".NBGGCWWWWWCPPPPPPPPCWWWWWCGGBN.",".NBGGCWWWWWCCPPPPPPCCWWWWWCGGBN.",".NBBGCWWWWWWCCPPPPCCWWWWWWCGBBN.",".NNBGGWWWWWWWCCCCCCWWWWWWWGGBNN.","..NBGGCWWWWWWWWWWWWWWWWWWCGGBN..","..NNBGGCWWWWWWWWWWWWWWWWCGGBNN..","...NBBGCCWWWWWWWWWWWWWWCCGBBN...","...NNBGGCCWWWWWWWWWWWWCCGGBNN...","....NNBGGGCWWWWWWWWWWCGGGBNN....",".....NNBBGGGCCCWWCCCGGGBBNN.....","......NNBBGGGGGGGGGGGGBBNN......",".......NNNBBBGGGGGGBBBNNN.......",".........NNNBBBBBBBBNNN.........","...........NNNNNNNNNN...........","................................"],
-    ["................................","...........NNNNNNNNNN...........",".........NNNllllllllNNN.........",".......NNNlllLLLLLLlllNNN.......","......NNllLLLLLLLLLLLLllNN......",".....NNllLLLLLLLLLLLLLLllNN.....","....NNlLLLLLLLLLLLLLLLLLLlNN....","...NNlLLLLLLLLCCCCLLLLLLLLlNN...","...NllLLLCCCCCWWWWCCCCCLLLllN...","..NNlLCCCWWWWWWWWWWWWWWCCCLlNN..","..NCCCCWWWWWWWWWWWWWWWWWWCCCCN..",".NCBGGWWWWWWWCCCCCCWWWWWWWGGBCN.",".NBBGCWWWWWWCCPPPPCCWWWWWWCGBBN.",".NBGGCWWWWWCCPPPPPPCCWWWWWCGGBN.",".NBGGCWWWWWCPPPPPPPPCWWWWWCGGBN.",".NBGGWWWWWWCPPPPPPPPCWWWWWWGGBN.",".NBGGWWWWWWCPPPPPPPPCWWWWWWGGBN.",".NBGGCWWWWWCPPPPPPPPCWWWWWCGGBN.",".NBGGCWWWWWCCPPPPPPCCWWWWWCGGBN.",".NBBGCWWWWWWCCPPPPCCWWWWWWCGBBN.",".NNBGGWWWWWWWCCCCCCWWWWWWWGGBNN.","..NBGGCWWWWWWWWWWWWWWWWWWCGGBN..","..NNBGGCWWWWWWWWWWWWWWWWCGGBNN..","...NBBGCCWWWWWWWWWWWWWWCCGBBN...","...NNBGGCCWWWWWWWWWWWWCCGGBNN...","....NNBGGGCWWWWWWWWWWCGGGBNN....",".....NNBBGGGCCCWWCCCGGGBBNN.....","......NNBBGGGGGGGGGGGGBBNN......",".......NNNBBBGGGGGGBBBNNN.......",".........NNNBBBBBBBBNNN.........","...........NNNNNNNNNN...........","................................"],
-    ["................................","...........NNNNNNNNNN...........",".........NNNllllllllNNN.........",".......NNNlllLLLLLLlllNNN.......","......NNllLLLLLLLLLLLLllNN......",".....NNllLLLLLLLLLLLLLLllNN.....","....NNlLLLLLLLLLLLLLLLLLLlNN....","...NNlLLLLLLLLLLLLLLLLLLLLlNN...","...NllLLLLLLLLLLLLLLLLLLLLllN...","..NNlLLLLLLLLLLLLLLLLLLLLLLlNN..","..NlLLLLLLLLLLLLLLLLLLLLLLLLlN..",".NNlLLLLLLLLLLLLLLLLLLLLLLLLlNN.",".NllLLLLLLLLLLLLLLLLLLLLLLLLllN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLCCCCCCCCCCLLLLLLLLlN.",".NlLLLLCCCCCPPPPPPPPCCCCCLLLLlN.",".NlLLCCWWWWCPPPPPPPPCWWWWCCLLlN.",".NlCCCWWWWWCCPPPPPPCCWWWWWCCClN.",".NlBGCWWWWWWCCPPPPCCWWWWWWCGBlN.",".NNBGGWWWWWWWCCCCCCWWWWWWWGGBNN.","..NBGGCWWWWWWWWWWWWWWWWWWCGGBN..","..NNBGGCWWWWWWWWWWWWWWWWCGGBNN..","...NBBGCCWWWWWWWWWWWWWWCCGBBN...","...NNBGGCCWWWWWWWWWWWWCCGGBNN...","....NNBGGGCWWWWWWWWWWCGGGBNN....",".....NNBBGGGCCCWWCCCGGGBBNN.....","......NNBBGGGGGGGGGGGGBBNN......",".......NNNBBBGGGGGGBBBNNN.......",".........NNNBBBBBBBBNNN.........","...........NNNNNNNNNN...........","................................"],
-    ["................................","...........NNNNNNNNNN...........",".........NNNllllllllNNN.........",".......NNNlllLLLLLLlllNNN.......","......NNllLLLLLLLLLLLLllNN......",".....NNllLLLLLLLLLLLLLLllNN.....","....NNlLLLLLLLLLLLLLLLLLLlNN....","...NNlLLLLLLLLLLLLLLLLLLLLlNN...","...NllLLLLLLLLLLLLLLLLLLLLllN...","..NNlLLLLLLLLLLLLLLLLLLLLLLlNN..","..NlLLLLLLLLLLLLLLLLLLLLLLLLlN..",".NNlLLLLLLLLLLLLLLLLLLLLLLLLlNN.",".NllLLLLLLLLLLLLLLLLLLLLLLLLllN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NllLLLLLLLLLLLLLLLLLLLLLLLLllN.",".NNlLLLLLLLLLLLLLLLLLLLLLLLLlNN.","..NlLLLLLLLCCCCCCCCCCLLLLLLLlN..","..NNlLLLCCCWWWWWWWWWWCCCLLLlNN..","...NlCCCCWWWWWWWWWWWWWWCCCClN...","...NNBGGCCWWWWWWWWWWWWCCGGBNN...","....NNBGGGCWWWWWWWWWWCGGGBNN....",".....NNBBGGGCCCWWCCCGGGBBNN.....","......NNBBGGGGGGGGGGGGBBNN......",".......NNNBBBGGGGGGBBBNNN.......",".........NNNBBBBBBBBNNN.........","...........NNNNNNNNNN...........","................................"],
-    ["................................","...........NNNNNNNNNN...........",".........NNNllllllllNNN.........",".......NNNlllLLLLLLlllNNN.......","......NNllLLLLLLLLLLLLllNN......",".....NNllLLLLLLLLLLLLLLllNN.....","....NNlLLLLLLLLLLLLLLLLLLlNN....","...NNlLLLLLLLLLLLLLLLLLLLLlNN...","...NllLLLLLLLLLLLLLLLLLLLLllN...","..NNlLLLLLLLLLLLLLLLLLLLLLLlNN..","..NlLLLLLLLLLLLLLLLLLLLLLLLLlN..",".NNlLLLLLLLLLLLLLLLLLLLLLLLLlNN.",".NllLLLLLLLLLLLLLLLLLLLLLLLLllN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NllLLLLLLLLLLLLLLLLLLLLLLLLllN.",".NNlLLLLLLLLLLLLLLLLLLLLLLLLlNN.","..NlLLLLLLLLLLLLLLLLLLLLLLLLlN..","..NNlLLLLLLLLLLLLLLLLLLLLLLlNN..","...NllLLLLLLLLLLLLLLLLLLLLllN...","...NNlLLLLLLLLLLLLLLLLLLLLlNN...","....NNlLLLLLLLLLLLLLLLLLLlNN....",".....NNllLLLLLLLLLLLLLLllNN.....","......NNllCCCCCCCCCCCCllNN......",".......NNNBBBGGGGGGBBBNNN.......",".........NNNBBBBBBBBNNN.........","...........NNNNNNNNNN...........","................................"],
-    ["................................","...........NNNNNNNNNN...........",".........NNNllllllllNNN.........",".......NNNlllLLLLLLlllNNN.......","......NNllLLLLLLLLLLLLllNN......",".....NNllLLLLLLLLLLLLLLllNN.....","....NNlLLLLLLLLLLLLLLLLLLlNN....","...NNlLLLLLLLLLLLLLLLLLLLLlNN...","...NllLLLLLLLLLLLLLLLLLLLLllN...","..NNlLLLLLLLLLLLLLLLLLLLLLLlNN..","..NlLLLLLLLLLLLLLLLLLLLLLLLLlN..",".NNlLLLLLLLLLLLLLLLLLLLLLLLLlNN.",".NllLLLLLLLLLLLLLLLLLLLLLLLLllN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NlLLLLLLLLLLLLLLLLLLLLLLLLLLlN.",".NllLLLLLLLLLLLLLLLLLLLLLLLLllN.",".NNlLLLLLLLLLLLLLLLLLLLLLLLLlNN.","..NlLLLLLLLLLLLLLLLLLLLLLLLLlN..","..NNlLLLLLLLLLLLLLLLLLLLLLLlNN..","...NllLLLLLLLLLLLLLLLLLLLLllN...","...NNlLLLLLLLLLLLLLLLLLLLLlNN...","....NNlLLLLLLLLLLLLLLLLLLlNN....",".....NNllLLLLLLLLLLLLLLllNN.....","......NNllLLLLLLLLLLLLllNN......",".......NNNlllLLLLLLlllNNN.......",".........NNNllllllllNNN.........","...........NNNNNNNNNN...........","................................"]];
+function createEyeFrame(pose) {
+    const gazeX = pose === "left" ? -3 : pose === "right" ? 3 : 0;
+    const irisY = CENTER + 0.8;
+    const squint = pose === "left" || pose === "right";
+    const lidBase = squint ? CENTER + 3.5 : CENTER - 1;
+    const lidCurve = squint ? 2.5 : 3.2;
+    const rows = [];
+    for (let y = 0; y < GRID_SIZE; y++) {
+        let row = "";
+        for (let x = 0; x < GRID_SIZE; x++) {
+            const dx = x - CENTER;
+            const dy = y - CENTER;
+            const r = Math.hypot(dx, dy);
+            let cell = ".";
+            // Cobalt casing, electric-blue inner glow, and the fine ice-blue outer rim.
+            if (r <= 23.3) {
+                if (r > 22.1)
+                    cell = "g";
+                else if (r > 21)
+                    cell = "R";
+                else if (r > 19.7)
+                    cell = "G";
+                else if (r > 18.7)
+                    cell = "B";
+                else
+                    cell = "N";
+            }
+            // Dark recessed corners behind the eyeball, as in the reference casing.
+            if (r < 19.2 && r > 14.2 && Math.abs(dx) > 10.5 && Math.abs(dy) > 9.5) {
+                cell = "L";
+            }
+            // Blue-white eyeball with a cool shaded crescent around its upper half.
+            if (r < 16) {
+                cell = "B";
+            }
+            if (r < 15) {
+                cell = "W";
+                if (r > 11.8 && r < 14.5 && y < CENTER + 5)
+                    cell = "S";
+            }
+            // The gaze moves, while the specular highlights stay fixed on the eyeball.
+            const irisDistance = distance(x, y, CENTER + gazeX, irisY);
+            if (r < 15 && irisDistance < 8.2)
+                cell = "S";
+            if (r < 15 && irisDistance < 7.2) {
+                cell = y > irisY + 1.8 ? "i" : "I";
+                if (irisDistance < 5.7)
+                    cell = "C";
+                if (irisDistance < 4.2)
+                    cell = "P";
+            }
+            if (r < 15) {
+                const mainGlint = distance(x, y, CENTER + 5.7, CENTER + 5) < 3.3
+                    && distance(x, y, CENTER + 4.1, CENTER + 3.3) > 2.8;
+                const smallGlint = distance(x, y, CENTER + 7.4, CENTER + 0.8) < 1.6;
+                if (mainGlint || smallGlint)
+                    cell = "H";
+            }
+            // A smooth, slightly arched upper lid creates the angry expression without a blink frame.
+            if (pose !== "open" && r < 19.2) {
+                const edge = lidBase - lidCurve * Math.pow(Math.min(1, Math.abs(dx) / 19), 1.5);
+                if (y < edge)
+                    cell = "L";
+            }
+            row += cell;
+        }
+        rows.push(row);
+    }
+    return rows;
+}
+const FAIRY_EYE_FRAMES = ["open", "left", "right", "forward"].map(createEyeFrame);
 function renderFrame(rows) {
     const mode = theme.getColorMode();
     const fg = (color) => foregroundAnsi(color, mode);
@@ -66,13 +140,13 @@ function renderFrame(rows) {
     }
     return lines;
 }
-/** Number of blink stages (0 = open, FRAME_COUNT - 1 = shut). */
+/** Number of poses in the startup-eye animation. */
 export const FAIRY_EYE_FRAME_COUNT = FAIRY_EYE_FRAMES.length;
 /** Width of the logo in terminal columns (every frame is the same grid). */
-export const FAIRY_EYE_WIDTH = FAIRY_EYE_FRAMES[0][0].length;
+export const FAIRY_EYE_WIDTH = GRID_SIZE;
 /**
- * The Fairy eye logo, 32 cells wide and 16 lines tall. Pass a frame index (0-5) to pick a blink
- * stage; frame 0 is the fully open eye.
+ * The Fairy eye logo, 48 cells wide and 24 lines tall. Frame 0 is wide open, frames 1 and 2 are
+ * angry half-squints looking left and right, and frame 3 opens slightly while looking forward.
  */
 export function piLogoLines(frameIndex = 0) {
     const index = Math.max(0, Math.min(FAIRY_EYE_FRAMES.length - 1, Math.floor(frameIndex) || 0));

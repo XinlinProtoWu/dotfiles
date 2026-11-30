@@ -428,7 +428,7 @@ export class InteractiveMode {
     builtInHeader = undefined;
     // Animated Fairy-eye logo component and its blink timer
     bodyLogo = undefined;
-    logoBlinkTimer = undefined;
+    logoAnimationTimer = undefined;
     // Custom header from extension (undefined = use built-in header)
     customHeader = undefined;
     options;
@@ -842,7 +842,7 @@ export class InteractiveMode {
                 const logo = new FairyEyeLogo(animation);
                 this.bodyLogo = logo;
                 this.headerContainer.addChild(logo);
-                this.startLogoBlink(logo, animation);
+                this.startLogoAnimation(logo, animation);
             }
             this.headerContainer.addChild(this.builtInHeader);
             this.headerContainer.addChild(new Spacer(1));
@@ -6104,16 +6104,15 @@ export class InteractiveMode {
         }
     }
     /**
-     * Loop the Fairy eye blink forever: hold the eye open for a couple of seconds, blink shut and
-     * open again, repeat. Only frames that actually change are re-rendered.
+     * Cycle through the four reference poses: open, angry left, angry right, then a slightly wider
+     * angry look ahead. Longer holds on the open and forward poses keep the motion deliberate.
      */
-    startLogoBlink(component, animation) {
-        const OPEN_HOLD_TICKS = 26; // ~3 s of the eye resting open
-        const BLINK = [1, 2, 3, 4, 5, 4, 3, 2]; // shut, then open again
-        const sequence = [...Array(OPEN_HOLD_TICKS).fill(0), ...BLINK];
-        const tickMs = 115;
+    startLogoAnimation(component, animation) {
+        const FRAME_HOLD_TICKS = [16, 8, 8, 12];
+        const sequence = FRAME_HOLD_TICKS.flatMap((hold, frame) => Array(hold).fill(frame));
+        const tickMs = 110;
         let tick = 0;
-        this.stopLogoBlink();
+        this.stopLogoAnimation();
         const timer = setInterval(() => {
             if (!this.isInitialized) {
                 clearInterval(timer);
@@ -6128,16 +6127,16 @@ export class InteractiveMode {
             this.ui.requestRender();
         }, tickMs);
         timer.unref?.();
-        this.logoBlinkTimer = timer;
+        this.logoAnimationTimer = timer;
     }
-    stopLogoBlink() {
-        if (this.logoBlinkTimer) {
-            clearInterval(this.logoBlinkTimer);
-            this.logoBlinkTimer = undefined;
+    stopLogoAnimation() {
+        if (this.logoAnimationTimer) {
+            clearInterval(this.logoAnimationTimer);
+            this.logoAnimationTimer = undefined;
         }
     }
     stop(fullscreenExitOutput = this.settingsManager.getFullscreenExitOutput()) {
-        this.stopLogoBlink();
+        this.stopLogoAnimation();
         this.disposeActiveSelector();
         if (this.settingsManager.getShowTerminalProgress()) {
             this.ui.terminal.setProgress(false);
