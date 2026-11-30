@@ -33,16 +33,29 @@ const COLOR_BY_CELL = {
 const GRID_SIZE = 48;
 const CENTER = (GRID_SIZE - 1) / 2;
 const distance = (x, y, cx = CENTER, cy = CENTER) => Math.hypot(x - cx, y - cy);
-/**
- * Draw one 48x48 pixel-art pose. The four poses follow the reference sheet: fully open, angry
- * half-squint looking left, the same squint looking right, then a slightly wider angry look ahead.
- */
+/** Two generated transition poses sit between each pair of held reference poses. */
+export const FAIRY_EYE_TRANSITION_STEPS = 3;
+// lidAmount is zero only for the wide-open pose; the lid grows from the top during transitions.
+const FAIRY_EYE_POSES = [
+    { gazeX: 0, lidBase: CENTER - 13, lidCurve: 3.2, lidAmount: 0 }, // open
+    { gazeX: -3, lidBase: CENTER + 3.5, lidCurve: 2.5, lidAmount: 1 }, // angry left
+    { gazeX: 3, lidBase: CENTER + 3.5, lidCurve: 2.5, lidAmount: 1 }, // angry right
+    { gazeX: 0, lidBase: CENTER - 1, lidCurve: 3.2, lidAmount: 1 }, // angry forward
+];
+export const FAIRY_EYE_FRAME_COUNT = FAIRY_EYE_POSES.length;
+function interpolatePose(from, to, amount) {
+    const mix = (a, b) => a + (b - a) * amount;
+    return {
+        gazeX: mix(from.gazeX, to.gazeX),
+        lidBase: mix(from.lidBase, to.lidBase),
+        lidCurve: mix(from.lidCurve, to.lidCurve),
+        lidAmount: mix(from.lidAmount, to.lidAmount),
+    };
+}
+/** Draw one 48x48 pixel-art pose, including continuously interpolated transition poses. */
 function createEyeFrame(pose) {
-    const gazeX = pose === "left" ? -3 : pose === "right" ? 3 : 0;
+    const { gazeX, lidBase, lidCurve, lidAmount } = pose;
     const irisY = CENTER + 0.8;
-    const squint = pose === "left" || pose === "right";
-    const lidBase = squint ? CENTER + 3.5 : CENTER - 1;
-    const lidCurve = squint ? 2.5 : 3.2;
     const rows = [];
     for (let y = 0; y < GRID_SIZE; y++) {
         let row = "";
@@ -96,7 +109,7 @@ function createEyeFrame(pose) {
                     cell = "H";
             }
             // A smooth, slightly arched upper lid creates the angry expression without a blink frame.
-            if (pose !== "open" && r < 19.2) {
+            if (lidAmount > 0 && r < 19.2) {
                 const edge = lidBase - lidCurve * Math.pow(Math.min(1, Math.abs(dx) / 19), 1.5);
                 if (y < edge)
                     cell = "L";
@@ -107,7 +120,12 @@ function createEyeFrame(pose) {
     }
     return rows;
 }
-const FAIRY_EYE_FRAMES = ["open", "left", "right", "forward"].map(createEyeFrame);
+const FAIRY_EYE_FRAMES = FAIRY_EYE_POSES.map(createEyeFrame);
+// Each keyframe is followed by two interpolated frames leading to the next keyframe.
+const FAIRY_EYE_ANIMATION_FRAMES = FAIRY_EYE_FRAMES.flatMap((frame, index) => [
+    frame,
+    ...Array.from({ length: FAIRY_EYE_TRANSITION_STEPS - 1 }, (_, step) => createEyeFrame(interpolatePose(FAIRY_EYE_POSES[index], FAIRY_EYE_POSES[(index + 1) % FAIRY_EYE_FRAME_COUNT], (step + 1) / FAIRY_EYE_TRANSITION_STEPS))),
+]);
 function renderFrame(rows) {
     const mode = theme.getColorMode();
     const fg = (color) => foregroundAnsi(color, mode);
@@ -140,17 +158,17 @@ function renderFrame(rows) {
     }
     return lines;
 }
-/** Number of poses in the startup-eye animation. */
-export const FAIRY_EYE_FRAME_COUNT = FAIRY_EYE_FRAMES.length;
 /** Width of the logo in terminal columns (every frame is the same grid). */
 export const FAIRY_EYE_WIDTH = GRID_SIZE;
 /**
- * The Fairy eye logo, 48 cells wide and 24 lines tall. Frame 0 is wide open, frames 1 and 2 are
- * angry half-squints looking left and right, and frame 3 opens slightly while looking forward.
+ * The Fairy eye logo, 48 cells wide and 24 lines tall. Integer frame indexes 0-3 select the four
+ * held reference poses; fractional indexes select the two generated poses between them.
  */
 export function piLogoLines(frameIndex = 0) {
-    const index = Math.max(0, Math.min(FAIRY_EYE_FRAMES.length - 1, Math.floor(frameIndex) || 0));
-    return renderFrame(FAIRY_EYE_FRAMES[index]);
+    const numericIndex = Number.isFinite(frameIndex) ? frameIndex : 0;
+    const normalized = ((numericIndex % FAIRY_EYE_FRAME_COUNT) + FAIRY_EYE_FRAME_COUNT) % FAIRY_EYE_FRAME_COUNT;
+    const index = Math.floor(normalized * FAIRY_EYE_TRANSITION_STEPS + 1e-6) % FAIRY_EYE_ANIMATION_FRAMES.length;
+    return renderFrame(FAIRY_EYE_ANIMATION_FRAMES[index]);
 }
 /** Full logo as a single multi-line string for Text components. */
 export function piLogoText(frameIndex = 0) {
@@ -168,4 +186,3 @@ export function piWordmark() {
     const mode = theme.getColorMode();
     return `${foregroundAnsi(CYAN, mode)}Fairy${RESET}`;
 }
-//# sourceMappingURL=pi-logo.js.map

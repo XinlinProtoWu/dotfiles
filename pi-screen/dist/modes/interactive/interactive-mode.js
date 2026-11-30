@@ -72,7 +72,7 @@ import { createMarkdownTransform } from "./components/markdown-transform.js";
 import { createMermaidMarkdownTransformer } from "./components/mermaid.js";
 import { ModelSelectorComponent } from "./components/model-selector.js";
 import { formatAuthSelectorProviderStatus, formatAuthSelectorProviderType, OAuthSelectorComponent, } from "./components/oauth-selector.js";
-import { FAIRY_EYE_WIDTH, piLogoLines, piWordmark, supportsPiLogo } from "./components/pi-logo.js";
+import { FAIRY_EYE_TRANSITION_STEPS, FAIRY_EYE_WIDTH, piLogoLines, piWordmark, supportsPiLogo } from "./components/pi-logo.js";
 import { createLoginMenuSelector } from "./components/radius-login-selector.js";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.js";
 import { SessionSelectorComponent } from "./components/session-selector.js";
@@ -6109,7 +6109,10 @@ export class InteractiveMode {
      */
     startLogoAnimation(component, animation) {
         const FRAME_HOLD_TICKS = [16, 8, 8, 12];
-        const sequence = FRAME_HOLD_TICKS.flatMap((hold, frame) => Array(hold).fill(frame));
+        const sequence = FRAME_HOLD_TICKS.flatMap((hold, frame) => [
+            ...Array(hold).fill(frame),
+            ...Array.from({ length: FAIRY_EYE_TRANSITION_STEPS - 1 }, (_, step) => frame + (step + 1) / FAIRY_EYE_TRANSITION_STEPS),
+        ]);
         const tickMs = 110;
         let tick = 0;
         this.stopLogoAnimation();
