@@ -9,15 +9,17 @@ set -gx DEVKITARM "$DEVKITPRO/devkitARM"
 set -gx SDL_VIDEODRIVER wayland
 set -gx LIBVA_DRIVER_NAME iHD
 
-# 3. Proxy Settings
-set -gx http_proxy "http://127.0.0.1:7897"
-set -gx https_proxy "http://127.0.0.1:7897"
-set -gx all_proxy "socks5://127.0.0.1:7897"
-
-set -gx HTTP_PROXY "$http_proxy"
-set -gx HTTPS_PROXY "$https_proxy"
-set -gx ALL_PROXY "$all_proxy"
-
+# 3. Proxy Settings — start clean so an inherited/stale proxy can't leak in,
+# then set only when the Clash proxy is actually listening.
+set -e http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY 2>/dev/null
+if ss -tln 2>/dev/null | grep -q ':7897'
+    set -gx http_proxy "http://127.0.0.1:7897"
+    set -gx https_proxy "http://127.0.0.1:7897"
+    set -gx all_proxy "socks5://127.0.0.1:7897"
+    set -gx HTTP_PROXY "$http_proxy"
+    set -gx HTTPS_PROXY "$https_proxy"
+    set -gx ALL_PROXY "$all_proxy"
+end
 set -gx no_proxy "localhost,127.0.0.1,::1"
 set -gx NO_PROXY "$no_proxy"
 

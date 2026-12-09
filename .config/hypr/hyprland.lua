@@ -41,15 +41,21 @@ hl.monitor({
 hl.env("HYPRCURSOR_THEME", "VivianBLZ")
 hl.env("HYPRCURSOR_SIZE", "40")
 
--- VPN / Clash Verge
-hl.env("http_proxy", "http://127.0.0.1:7897")
-hl.env("https_proxy", "http://127.0.0.1:7897")
-hl.env("all_proxy", "socks5://127.0.0.1:7897")
-
-hl.env("HTTP_PROXY", "http://127.0.0.1:7897")
-hl.env("HTTPS_PROXY", "http://127.0.0.1:7897")
-hl.env("ALL_PROXY", "socks5://127.0.0.1:7897")
-
+-- VPN / Clash Verge — only set the proxy env when Clash is actually listening,
+-- so a dead proxy is never injected into apps. TUN mode proxies transparently.
+local function clash_proxy_up()
+    local ok = os.execute("ss -tln 2>/dev/null | grep -q ':7897'")
+    if type(ok) == "boolean" then return ok end -- Lua 5.2+
+    return ok == 0 -- Lua 5.1 / LuaJIT
+end
+if clash_proxy_up() then
+    hl.env("http_proxy", "http://127.0.0.1:7897")
+    hl.env("https_proxy", "http://127.0.0.1:7897")
+    hl.env("all_proxy", "socks5://127.0.0.1:7897")
+    hl.env("HTTP_PROXY", "http://127.0.0.1:7897")
+    hl.env("HTTPS_PROXY", "http://127.0.0.1:7897")
+    hl.env("ALL_PROXY", "socks5://127.0.0.1:7897")
+end
 hl.env("no_proxy", "localhost,127.0.0.1,::1")
 hl.env("NO_PROXY", "localhost,127.0.0.1,::1")
 

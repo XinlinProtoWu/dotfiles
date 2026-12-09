@@ -3,7 +3,7 @@ android-studio
 bookokrat-bin
 brother-dcpl2520dw
 cd-discid
-clash-verge-rev
+clash-verge-rev-bin
 glava
 google-chrome
 happy-hacking-gnu
@@ -19,5 +19,4 @@ ventoy-bin
 waypaper
 woomer
 yay
-yay-debug
 yazi-nightly-bin

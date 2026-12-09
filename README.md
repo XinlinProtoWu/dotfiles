@@ -64,20 +64,30 @@ roots, external installers. Edit that, not the scripts.
 Anything in `HOST_OVERLAY_FILES` (by default `~/.config/hypr/machine.lua`) is:
 
 * excluded from the shared `.config` tree,
-* stored in `profiles/<hostname>/overlay/…` on `dots push`,
+* stored in `profiles/<profile>/overlay/…` on `dots push`,
 * re-applied on `dots pull` **after** the shared configs.
 
 `~/.config/hypr/hyprland.lua` loads `machine.lua` last via
 `pcall(dofile, …)`, so monitor names, scaling, wallpapers and input devices can
 differ per machine without touching the shared config.
 
-Per-host extras are also supported:
+### Profile resolution
+
+The profile is normally named after the machine's hostname:
+
+1. `DOTS_PROFILE` (set in `dots.conf` or the environment) always wins.
+2. Otherwise `profiles/<hostname>/` is used when it exists.
+3. Otherwise `profiles/default/` is used as a shared fallback — so renamed
+   or freshly installed machines keep the same machine configs without
+   needing a per-host directory.
+
+Per-profile extras are also supported:
 
 ```
-profiles/<host>/packages.repo.txt   # extra pacman packages
-profiles/<host>/packages.aur.txt    # extra AUR packages
-profiles/<host>/pre-pull.sh         # executable hooks
-profiles/<host>/post-pull.sh
+profiles/<profile>/packages.repo.txt   # extra pacman packages
+profiles/<profile>/packages.aur.txt    # extra AUR packages
+profiles/<profile>/pre-pull.sh         # executable hooks
+profiles/<profile>/post-pull.sh
 ```
 
 ## Daily sync

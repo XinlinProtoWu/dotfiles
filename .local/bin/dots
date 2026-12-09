@@ -44,6 +44,23 @@ LOG_FILE=$STATE_DIR/dots.log
 BACKUP_ROOT=$STATE_DIR/backups
 MANIFEST_DIR=$REPO/manifests
 HOST=$(hostname -s 2>/dev/null || cat /etc/hostname 2>/dev/null || echo unknown)
+PROFILE=${DOTS_PROFILE:-$HOST}
+
+# Effective machine profile for *reading* (pull): the hostname's own profile
+# when it exists, otherwise the shared profiles/default/ fallback, so renamed
+# or fresh machines still inherit the same machine configs. DOTS_PROFILE
+# (from dots.conf or the environment) always wins.
+profile_dir() {
+  if [[ -n ${DOTS_PROFILE:-} ]]; then
+    printf '%s' "$PROFILE"
+  elif [[ -d $REPO/profiles/$HOST ]]; then
+    printf '%s' "$HOST"
+  elif [[ -d $REPO/profiles/default ]]; then
+    printf 'default'
+  else
+    printf '%s' "$HOST"
+  fi
+}
 
 DRY_RUN=0 ASSUME_YES=0 FORCE=0 VERBOSE=0 PRUNE=0
 DO_PUSH=1 DO_PACKAGES=1 DO_SYSTEM=0 WITH_SECRETS=0
@@ -87,6 +104,32 @@ confirm() {
   local a
   read -r -p "$1 [y/N] " a
   [[ ${a:-n} =~ ^[Yy]$ ]]
+}
+
+# A proxy that is exported but not actually listening breaks pip/yay/git with
+# confusing errors ("no matching distribution found", failed AUR clones).
+# Before installing packages, drop dead proxy vars so installs fall back to a
+# direct connection. A reachable proxy is left untouched.
+guard_proxy_env() {
+  local -a pv=(http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY)
+  local p u hp host port
+  for p in "${pv[@]}"; do
+    u=${!p:-}
+    [[ -n $u ]] || continue
+    hp=${u#*://}
+    host=${hp%%:*}
+    port=${hp##*:}
+    if [[ -z $host || $host == "$port" ]]; then
+      warn "proxy $p='$u' is malformed — unsetting proxy vars for installs"
+      unset "${pv[@]}"
+      return 0
+    fi
+    if ! (exec 3<>/dev/tcp/$host/$port) 2>/dev/null; then
+      warn "proxy $p='$u' is not reachable — unsetting proxy vars for installs"
+      unset "${pv[@]}"
+      return 0
+    fi
+  done
 }
 
 usage() {
@@ -303,7 +346,7 @@ vault_relpaths() {
 
 run_hook() {
   local name=$1 hook
-  for hook in "$REPO/hooks/$name.sh" "$REPO/profiles/$HOST/$name.sh"; do
+  for hook in "$REPO/hooks/$name.sh" "$REPO/profiles/$(profile_dir)/$name.sh"; do
     [[ -x $hook ]] || continue
     info "running hook ${hook#"$REPO"/}"
     if (( DRY_RUN )); then
@@ -926,9 +969,9 @@ cmd_push() {
 
   prune_stale_vaults
 
-  info "snapshotting machine-specific overrides for '$HOST'"
+  info "snapshotting machine-specific overrides for '$PROFILE'"
   for f in "${HOST_OVERLAY_FILES[@]}"; do
-    copy_into_repo "$HOME/$f" "$REPO/profiles/$HOST/overlay/$f"
+    copy_into_repo "$HOME/$f" "$REPO/profiles/$PROFILE/overlay/$f"
   done
 
   # Legacy: heavy paths that older versions of this script tracked.
@@ -1051,11 +1094,12 @@ cmd_pull() {
     (( DRY_RUN )) || { sudo chown -R "$(id -u):$(id -g)" "$BACKUP_ROOT/$RUN_ID/system" 2>/dev/null || true; }
   fi
 
+  guard_proxy_env
   if (( DO_PACKAGES )); then
     pacman_install_file "$MANIFEST_DIR/pacman-repo.txt"
     aur_install_file "$MANIFEST_DIR/pacman-aur.txt"
-    pacman_install_file "$REPO/profiles/$HOST/packages.repo.txt"
-    aur_install_file "$REPO/profiles/$HOST/packages.aur.txt"
+    pacman_install_file "$REPO/profiles/$(profile_dir)/packages.repo.txt"
+    aur_install_file "$REPO/profiles/$(profile_dir)/packages.aur.txt"
     install_externals
     install_pipx
     install_npm
@@ -1100,11 +1144,11 @@ cmd_pull() {
     fi
   done < <({ vault_relpaths; cat "$MANIFEST_DIR/vaults.txt" 2>/dev/null; } | sort -u)
 
-  if [[ -d $REPO/profiles/$HOST/overlay ]]; then
-    info "applying '$HOST' machine overrides"
-    deploy_tree "$REPO/profiles/$HOST/overlay/.config" "$HOME/.config" "profile/.config"
-    deploy_tree "$REPO/profiles/$HOST/overlay/.local/bin" "$HOME/.local/bin" "profile/.local/bin"
-    deploy_tree "$REPO/profiles/$HOST/overlay/home" "$HOME" "profile/home"
+  if [[ -d $REPO/profiles/$(profile_dir)/overlay ]]; then
+    info "applying '$(profile_dir)' machine overrides"
+    deploy_tree "$REPO/profiles/$(profile_dir)/overlay/.config" "$HOME/.config" "profile/.config"
+    deploy_tree "$REPO/profiles/$(profile_dir)/overlay/.local/bin" "$HOME/.local/bin" "profile/.local/bin"
+    deploy_tree "$REPO/profiles/$(profile_dir)/overlay/home" "$HOME" "profile/home"
   fi
 
   install_pi_packages
@@ -1156,7 +1200,7 @@ cmd_status() {
   [[ -d $REPO ]] || die "$REPO does not exist — run '$0 bootstrap'"
   echo "repository   : $REPO ($(git -C "$REPO" branch --show-current 2>/dev/null || echo 'no branch'))"
   echo "remote       : $(git -C "$REPO" remote get-url origin 2>/dev/null || echo none)"
-  echo "host profile : $([[ -d $REPO/profiles/$HOST ]] && echo yes || echo no) ($HOST)"
+  echo "host profile : $(profile_dir) (hostname: $HOST)"
   echo "last commit  : $(git -C "$REPO" log -1 --format='%h %s' 2>/dev/null || echo none)"
   local dirty tracked size
   dirty=$(git -C "$REPO" status --porcelain 2>/dev/null | wc -l)
@@ -1280,7 +1324,7 @@ cmd_doctor() {
 
   echo "== hooks"
   local h
-  for h in "$REPO"/hooks/*.sh "$REPO/profiles/$HOST"/*.sh; do
+  for h in "$REPO"/hooks/*.sh "$REPO/profiles/$(profile_dir)"/*.sh; do
     [[ -e $h ]] || continue
     [[ -x $h ]] && echo "  ok  ${h#"$REPO"/}" || { echo "  NOT EXECUTABLE ${h#"$REPO"/}"; issues=$((issues + 1)); }
   done
