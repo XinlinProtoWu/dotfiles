@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# setup-tlp-gpu — one-time root setup for TLP + tlp-pd + GPU modes.
+#
+# Run as your normal user (it calls sudo itself):
+#     setup-tlp-gpu
+#
+# It:
+#   * installs envycontrol from the AUR if missing (via yay)
+#   * stops/masks power-profiles-daemon
+#   * enables tlp + tlp-pd
+#   * installs /etc/tlp.d/50-profiles.conf
+#   * allows passwordless `envycontrol -s ...` for the wheel group
+#   * applies the current power profile
+set -Eeuo pipefail
+
+[[ ${EUID:-$(id -u)} -ne 0 ]] || { echo "run as your user, not root" >&2; exit 1; }
+
+DOTS_REPO=${DOTS_REPO:-$HOME/.dotfiles}
+TLP_CONF=$DOTS_REPO/etc/tlp.d/50-profiles.conf
+die() { printf 'setup-tlp-gpu: %s\n' "$*" >&2; exit 1; }
+warn() { printf 'setup-tlp-gpu: %s\n' "$*" >&2; }
+
+[[ -f $TLP_CONF ]] || die "missing $TLP_CONF"
+command -v tlpctl >/dev/null 2>&1 || die "tlp-pd is not installed (pacman -S tlp-pd)"
+command -v systemctl >/dev/null 2>&1 || die "systemd not found"
+
+echo "==> caching sudo credentials"
+sudo -v
+
+echo "==> envycontrol"
+if ! command -v envycontrol >/dev/null 2>&1; then
+  if command -v yay >/dev/null 2>&1; then
+    echo "    installing envycontrol from the AUR..."
+    yay -S --needed --noconfirm envycontrol || warn "envycontrol install failed; GPU modes will be skipped"
+  else
+    warn "envycontrol not installed and yay not found; install it with your AUR helper"
+  fi
+else
+  echo "    already installed"
+fi
+
+echo "==> stopping power-profiles-daemon"
+sudo systemctl mask --now power-profiles-daemon.service 2>/dev/null || true
+sudo pkill -f '/usr/lib/power-profiles-daemon' 2>/dev/null || true
+
+echo "==> enabling tlp and tlp-pd"
+sudo systemctl enable --now tlp.service
+sudo systemctl enable --now tlp-pd.service
+
+echo "==> installing /etc/tlp.d/50-profiles.conf"
+sudo install -d -m 0755 /etc/tlp.d
+sudo install -m 0644 "$TLP_CONF" /etc/tlp.d/50-profiles.conf
+
+if command -v envycontrol >/dev/null 2>&1; then
+  echo "==> allowing passwordless GPU mode switching"
+  tmp=$(mktemp)
+  cat >"$tmp" <<'EOF'
+# Installed by setup-tlp-gpu: let wheel stage GPU modes from the bar.
+%wheel ALL=(root) NOPASSWD: /usr/bin/envycontrol -s integrated, /usr/bin/envycontrol -s hybrid, /usr/bin/envycontrol -s hybrid --rtd3 2, /usr/bin/envycontrol -s nvidia
+EOF
+  sudo install -m 0440 -o root -g root "$tmp" /etc/sudoers.d/tlp-gpu
+  rm -f "$tmp"
+  sudo visudo -cf /etc/sudoers.d/tlp-gpu
+fi
+
+echo "==> applying TLP profile for the current power source"
+sudo tlp start
+
+echo
+echo "==> status"
+systemctl --no-pager --lines=0 status tlp.service tlp-pd.service 2>/dev/null || true
+tlpctl get 2>/dev/null || true
+echo
+echo "Done. The bar button now cycles: power-saver -> balanced -> performance."
+echo "TLP changes are immediate. GPU/module changes are staged for the next reboot"
+echo "or Hyprland restart; run 'power-mode saver|balanced|performance' to switch."

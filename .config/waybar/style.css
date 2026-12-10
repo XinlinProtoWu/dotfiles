@@ -102,6 +102,7 @@ button:hover {
 #language,
 #keyboard-state,
 #power-profiles-daemon,
+#custom-tlp-profile,
 #mpd {
     padding: 0 10px;
     color: #ffffff;
@@ -332,3 +333,8 @@ label:focus {
 #custom-saver { color: #a6e3a1; }
 #custom-balanced { color: #f9e2af; }
 #custom-performance { color: #f38ba8; }
+
+/* TLP power-profile button (custom/tlp-profile) */
+#custom-tlp-profile.performance { color: #f38ba8; }
+#custom-tlp-profile.balanced { color: #f9e2af; }
+#custom-tlp-profile.power-saver { color: #a6e3a1; }

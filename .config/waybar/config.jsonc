@@ -21,7 +21,7 @@
         "pulseaudio",
         "bluetooth",
         "backlight",
-        //"group/power-profiles",
+        "custom/tlp-profile",
         "keyboard-state",
         "hyprland/language",
         "battery",
@@ -77,7 +77,7 @@
     },
 
     "custom/balanced": {
-        "format": "  Balanced",
+        "format": "   Balanced",
         "on-click": "powerprofilesctl set balanced",
         "tooltip": false
     },
@@ -86,6 +86,15 @@
         "format": " High",
         "on-click": "powerprofilesctl set performance",
         "tooltip": false
+    },
+    "custom/tlp-profile": {
+        "exec": "$HOME/.config/waybar/tlp-profile.sh",
+        "interval": 5,
+        "return-type": "json",
+        "on-click": "$HOME/.config/waybar/tlp-profile.sh next",
+        "on-click-right": "$HOME/.config/waybar/tlp-profile.sh prev",
+        "format": "{text}",
+        "tooltip": true
     },
     "keyboard-state": {
         "numlock": true,
