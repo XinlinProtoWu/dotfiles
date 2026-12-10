@@ -7,8 +7,9 @@
 -- "highrr" picks the native resolution; `scale` controls UI size.
 -- 1.333 was too small on this panel, so raise it to 2 (1920x1080 logical).
 hl.monitor({
-    output = "eDP-1",
-    mode = "highrr",
-    position = "auto",
-    scale = 2,
+	output = "eDP-1",
+	mode = "highrr",
+	position = "auto",
+	scale = 2,
+	bitdepth = 10,
 })

@@ -130,6 +130,12 @@ hl.config({
 		disable_hyprland_logo = false,
 	},
 
+	-- Keep SDR video in SDR when entering fullscreen. Automatic HDR switching
+	-- causes incorrect colors on the built-in eDP-1 panel in Chrome.
+	render = {
+		cm_auto_hdr = 0,
+	},
+
 	input = {
 		kb_layout = "us",
 		kb_variant = "",
@@ -344,8 +350,7 @@ bindExec(mainMod .. " + SHIFT + X", "pkill manga_ocr")
 bindExec(mainMod .. " + mouse_down", "woomer")
 
 -- Audiobar
-bindExec(mainMod .. " + K", "$HOME/.local/bin/conky-widget")
-bindExec(mainMod .. " + L", "$HOME/.local/bin/glava-widget")
+bindExec(mainMod .. " + K", "$HOME/.local/bin/conky-widget & $HOME/.local/bin/glava-widget")
 bindExec(mainMod .. " + SHIFT + K", "pkill glava; pkill conky; pkill waybar; waybar")
 
 -- Music
