@@ -22,8 +22,10 @@ esac
 
 tooltip="Power profile: $label\\nGPU boot mode: $gpu\\nLeft-click: next · Right-click: previous"
 
+NBSP=$'\u00a0'
+
 jq -nc \
-  --arg text "$icon $label" \
+  --arg text "${icon}${NBSP} ${label}" \
   --arg tooltip "$tooltip" \
   --arg class "$profile" \
   '{text: $text, tooltip: $tooltip, class: $class}'
