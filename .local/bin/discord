@@ -1,0 +1,17 @@
+#!/bin/sh
+# Wrapper for Discord on this machine.
+#
+# /usr/bin/discord is now a Rust bootstrap launcher and no longer reads
+# ~/.config/discord-flags.conf, so per-app Chromium switches have to be
+# passed here instead.
+#
+# eDP-1 is a 4K panel at Hyprland scale 2 (1920x1080 logical), so Discord
+# already renders at device scale factor 2 on its own.
+#
+# Do NOT pass --force-device-scale-factor here: Chromium sizes its buffer
+# from the forced factor while Hyprland clips the surface to the scale-2
+# window, so any factor != 2.0 (e.g. the old 2.1 for "+5% UI") overflows and
+# the bottom of the UI -- the message input bar -- is cut off the screen.
+# Need bigger text? Use Discord's in-app zoom (Ctrl+= / Ctrl+-) or
+# Settings > Appearance > Chat Font Scaling instead.
+exec /usr/bin/discord "$@"
