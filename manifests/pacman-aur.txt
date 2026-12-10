@@ -4,6 +4,7 @@ bookokrat-bin
 brother-dcpl2520dw
 cd-discid
 clash-verge-rev-bin
+envycontrol
 glava
 google-chrome
 happy-hacking-gnu

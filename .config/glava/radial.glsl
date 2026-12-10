@@ -1,8 +1,8 @@
 
 /* center radius (pixels) */
-#define C_RADIUS 180
-/* center line thickness (pixels) */
-#define C_LINE 2
+#define C_RADIUS 320
+/* center line thickness (pixels, 0 hides the circle entirely) */
+#define C_LINE 0
 /* outline color */
 #define OUTLINE #333333
 /* number of bars (use even values for best results) */

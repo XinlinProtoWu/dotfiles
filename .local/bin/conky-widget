@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# conky-widget — start the conky desktop widget.
+#
+# Conky re-applies its `alignment` position on every redraw via XMoveWindow,
+# which undoes any manual drag. conky-nomove.so drops those calls for conky
+# only, so the compositor owns the window position and SUPER+LMB drags stick.
+#
+# Conky occasionally comes up with a 2x2 window (font/size race at startup);
+# in that case restart it a couple of times.
+set -u
+
+CONF=${XDG_CONFIG_HOME:-$HOME/.config}/conky/conky.conf
+SHIM=$HOME/.local/lib/conky-nomove.so
+export LD_PRELOAD=${LD_PRELOAD:+$LD_PRELOAD:}$SHIM
+
+start() { conky -c "$CONF" "$@"; }
+
+start "$@" &
+pid=$!
+
+for _ in 1 2 3 4 5 6; do
+    sleep 1
+    kill -0 "$pid" 2>/dev/null || exit 0
+    size=$(hyprctl clients -j 2>/dev/null |
+        jq -r '.[] | select(.class == "conky") | "\(.size[0])x\(.size[1])"' 2>/dev/null |
+        head -1)
+    [[ -z $size ]] && continue
+    if [[ $size != 2x* ]]; then
+        wait "$pid"
+        exit 0
+    fi
+done
+
+# Still degenerate: one clean restart.
+kill "$pid" 2>/dev/null
+wait "$pid" 2>/dev/null
+exec conky -c "$CONF" "$@"

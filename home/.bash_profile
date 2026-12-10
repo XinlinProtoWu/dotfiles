@@ -22,7 +22,7 @@ if [ -z "$DISPLAY" ] && [ "$XDG_VTNR" -eq 1 ]; then
     exec start-hyprland
     ;;
   2)
-    exec startx /usr/bin/i3
+    exec startx
     ;;
   *)
     echo "Staying in pure TTY mode."

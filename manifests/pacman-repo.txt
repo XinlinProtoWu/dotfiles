@@ -120,7 +120,6 @@ platformio-core
 pnpm
 polkit-kde-agent
 poppler
-power-profiles-daemon
 powertop
 python-matplotlib
 python-openpyxl
@@ -135,12 +134,14 @@ ripgrep
 rmpc
 rofi
 slurp
+sof-firmware
 steam
 sudo
 tailscale
 thunar
 timeshift
 tlp
+tlp-pd
 tmux
 tree-sitter-cli
 ttf-jetbrains-mono-nerd

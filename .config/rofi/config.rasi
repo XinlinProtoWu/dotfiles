@@ -1,7 +1,10 @@
 configuration {
     modes: "drun,run,window";
+    /* Hyprland already scales the output 2x; rofi's px are logical, so keep
+       dpi at 96 or fonts get scaled twice (tiny-looking widgets, huge text). */
+    dpi: 96;
     show-icons: true;
-    icon-theme: "Papirus-Dark"; /* Or your preferred icon pack */
+    icon-theme: "Tokyonight-Dark-Cyan";
     drun-display-format: "{name}";
     disable-history: false;
     hide-scrollbar: true;

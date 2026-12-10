@@ -23,9 +23,9 @@ font pango:Adwaita Mono 8
 # https://wiki.archlinux.org/index.php/XDG_Autostart
 exec --no-startup-id dex --autostart --environment i3
 
-# Position DP-2 to the left of DP-0 with native resolutions and refresh rates
-# Try 1440p 144Hz first -> Fall back to 1080p high refresh -> Fall back to generic auto-detect
-exec_always --no-startup-id (xrandr --output DP-0 --mode 2560x1440 --rate 165.00 --primary --output DP-2 --mode 2560x1600 --rate 165.02 --scale 0.625x0.625 --right-of DP-0) || (xrandr --output DP-1 --mode 1920x1080 --rate 60.00 --primary --output DP-2 --mode 1920x1080 --rate 60.00 --right-of DP-1) || (xrandr --auto)
+# Set the laptop's built-in display (eDP1) to its native 4K (2160p) resolution at 60 Hz.
+# Fall back to auto-detection if that mode/rate is unavailable.
+exec_always --no-startup-id (xrandr --output eDP1 --mode 3840x2160 --rate 60.00 --primary --dpi 192) || (xrandr --auto)
 
 # Chinese input
 exec --no-startup-id fcitx5 -d

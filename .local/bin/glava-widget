@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# glava-widget — run the lightweight visualizer on the Intel GPU.
+# The session may globally force NVIDIA for performance mode; the radial shader
+# does not need the dGPU and forcing it there can make the compositor lag.
+export LIBVA_DRIVER_NAME=iHD
+export __GLX_VENDOR_LIBRARY_NAME=mesa
+export _GLX_VENDOR_LIBRARY_NAME=mesa
+export __NV_PRIME_RENDER_OFFLOAD=0
+unset DRI_PRIME GBM_BACKEND
+exec glava "$@"

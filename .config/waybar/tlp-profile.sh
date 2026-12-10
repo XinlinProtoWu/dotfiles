@@ -5,11 +5,16 @@ set -u
 POWER_MODE=$HOME/.local/bin/power-mode
 
 case "${1:-}" in
-  next|prev) "$POWER_MODE" "$1" >/dev/null 2>&1 || true ;;
+  next|prev)
+    "$POWER_MODE" "$1" >/dev/null 2>&1 || true
+    # Waybar ignores stdout from on-click handlers. Signal the long-running
+    # module explicitly so it re-reads the active profile immediately.
+    pkill -RTMIN+8 -x waybar 2>/dev/null || true
+    ;;
 esac
 
-profile=$("$POWER_MODE" get 2>/dev/null) || profile=balanced
-[[ -n $profile ]] || profile=balanced
+profile=$("$POWER_MODE" get 2>/dev/null) || profile=unknown
+[[ -n $profile ]] || profile=unknown
 gpu=$("$POWER_MODE" gpu 2>/dev/null) || gpu=unknown
 [[ -n $gpu ]] || gpu=unknown
 
@@ -20,7 +25,7 @@ case "$profile" in
   *)           icon="?";       label="$profile" ;;
 esac
 
-tooltip="Power profile: $label\\nGPU boot mode: $gpu\\nLeft-click: next · Right-click: previous"
+tooltip="Active TLP profile: $label\\nStaged GPU mode (next boot): $gpu\\nLeft-click: next · Right-click: previous"
 
 NBSP=$'\u00a0'
 
