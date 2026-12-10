@@ -29,6 +29,13 @@ else
   PI_FILES=(settings.json keybindings.json mcp.json models.json)
   PI_DIRS=(extensions skills prompts themes)
   PI_SCREEN_PKG="$HOME/.local/lib/node_modules/@earendil-works/pi-coding-agent"
+  # Managed installs keep each release under install/releases/<version>; use the
+  # active version when present so startup-screen patches land in the right copy.
+  if [[ -r $HOME/.pi/agent/install/current-version ]]; then
+    IFS= read -r _pi_version < "$HOME/.pi/agent/install/current-version" || true
+    PI_SCREEN_PKG="$HOME/.pi/agent/install/releases/$_pi_version/node_modules/@earendil-works/pi-coding-agent"
+    unset _pi_version
+  fi
   PI_SCREEN_FILES=()
   VAULT_ROOTS=("$HOME/learn")
   VAULT_EXCLUDES=(workspace.json node_modules/)
@@ -1127,6 +1134,19 @@ cmd_pull() {
     if [[ -d $PI_SCREEN_PKG ]]; then
       info "applying pi startup screen customization"
       deploy_tree "$REPO/pi-screen" "$PI_SCREEN_PKG" "pi-screen"
+      # interactive-mode.js is version-specific; apply-fairy-eye rebases the
+      # fairy-eye hunks onto the installed version and refuses on drift.
+      if [[ -x $HOME/.local/bin/apply-fairy-eye ]]; then
+        if (( DRY_RUN )); then
+          DOTS_REPO=$REPO PI_SCREEN_PKG=$PI_SCREEN_PKG \
+            "$HOME/.local/bin/apply-fairy-eye" --dry-run || warn "fairy-eye dry-run failed"
+        else
+          DOTS_REPO=$REPO PI_SCREEN_PKG=$PI_SCREEN_PKG \
+            "$HOME/.local/bin/apply-fairy-eye" || warn "fairy-eye patch failed; pi startup screen left stock"
+        fi
+      else
+        warn "apply-fairy-eye not installed; skipping interactive-mode patch"
+      fi
     else
       warn "pi package not found at $PI_SCREEN_PKG; skipping startup screen customization"
     fi

@@ -1,0 +1,315 @@
+#!/usr/bin/env bash
+# apply-fairy-eye — restore the Fairy-eye pi startup screen after `pi update`.
+#
+# The startup screen is a customization of files inside the pi package, which is
+# replaced wholesale by every update. This script:
+#   1. copies the version-independent files (bundle loader + pi-logo renderer),
+#   2. re-applies the five interactive-mode.js hunks onto the *new* stock file
+#      using explicit anchors, and aborts if upstream changed those anchors,
+#   3. backs up every file it touches and syntax-checks the result.
+#
+# Usage: apply-fairy-eye [--dry-run]
+set -Eeuo pipefail
+
+DRY_RUN=0
+case ${1:-} in
+  "") ;;
+  -n|--dry-run) DRY_RUN=1 ;;
+  -h|--help)
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+  *) printf 'apply-fairy-eye: unknown option: %s\n' "$1" >&2; exit 2 ;;
+esac
+
+DOTS_REPO=${DOTS_REPO:-$HOME/.dotfiles}
+PI_AGENT_DIR=${PI_AGENT_DIR:-$HOME/.pi/agent}
+SNAPSHOT=$DOTS_REPO/pi-screen
+
+die() { printf 'apply-fairy-eye: %s\n' "$*" >&2; exit 1; }
+
+# Resolve the active pi package exactly like the pi launcher does.
+PKG=${PI_SCREEN_PKG:-}
+if [[ -z $PKG ]]; then
+  if [[ -r $PI_AGENT_DIR/install/current-version ]]; then
+    IFS= read -r version < "$PI_AGENT_DIR/install/current-version" || die "cannot read $PI_AGENT_DIR/install/current-version"
+    PKG=$PI_AGENT_DIR/install/releases/$version/node_modules/@earendil-works/pi-coding-agent
+  else
+    PKG=$HOME/.local/lib/node_modules/@earendil-works/pi-coding-agent
+  fi
+fi
+
+[[ -d $PKG ]] || die "pi package not found at $PKG"
+[[ -f $PKG/dist/cli.js ]] || die "$PKG has no dist/cli.js; unsupported pi layout"
+[[ -d $SNAPSHOT ]] || die "missing dotfiles snapshot at $SNAPSHOT"
+
+MODE=$PKG/dist/modes/interactive/interactive-mode.js
+[[ -f $MODE ]] || die "missing $MODE"
+
+BACKUP=$HOME/.local/state/dots/fairy-eye-backups/$(date +%Y%m%d-%H%M%S)
+CHANGED=0
+
+ensure_backup_dir() {
+  mkdir -p "$BACKUP"
+}
+
+backup_file() {
+  local rel=$1
+  [[ -f $PKG/$rel ]] || return 0
+  ensure_backup_dir
+  mkdir -p "$BACKUP/$(dirname "$rel")"
+  cp -a "$PKG/$rel" "$BACKUP/$rel"
+}
+
+# --- 1. version-independent files -------------------------------------------
+for rel in dist/bundle/cli.js dist/modes/interactive/components/pi-logo.js; do
+  [[ -f $SNAPSHOT/$rel ]] || die "missing snapshot file $SNAPSHOT/$rel"
+  if cmp -s "$SNAPSHOT/$rel" "$PKG/$rel"; then
+    printf 'unchanged: %s\n' "$rel"
+    continue
+  fi
+  if (( DRY_RUN )); then
+    printf '[dry-run] would copy %s\n' "$rel"
+    continue
+  fi
+  backup_file "$rel"
+  case $rel in
+    dist/bundle/cli.js) install -D -m 0755 "$SNAPSHOT/$rel" "$PKG/$rel" ;;
+    *) install -D -m 0644 "$SNAPSHOT/$rel" "$PKG/$rel" ;;
+  esac
+  printf 'copied: %s\n' "$rel"
+  CHANGED=1
+done
+
+# --- 2. interactive-mode.js hunks -------------------------------------------
+# Anchors are exact stock snippets. If any is missing, pi changed upstream and
+# this aborts instead of writing a half-patched file.
+mode_patched=0
+if grep -q 'FAIRY_EYE_WIDTH' "$MODE" \
+  && grep -q 'class FairyEyeLogo' "$MODE" \
+  && grep -q 'startLogoAnimation' "$MODE"; then
+  mode_patched=1
+  printf 'interactive-mode: already patched; left untouched\n'
+fi
+
+if (( mode_patched )); then
+  :
+elif (( DRY_RUN )); then
+  printf '[dry-run] would re-apply the interactive-mode.js hunks to %s\n' "$MODE"
+else
+  ensure_backup_dir
+  mkdir -p "$BACKUP/dist/modes/interactive"
+  cp -a "$MODE" "$BACKUP/dist/modes/interactive/interactive-mode.js"
+  CHANGED=1
+  python3 - "$MODE" <<'PY'
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+
+FAIRY_IMPORT_OLD = '''import { piLogoLines, piWordmark, supportsPiLogo } from "./components/pi-logo.js";'''
+FAIRY_IMPORT_NEW = '''import { FAIRY_EYE_TRANSITION_STEPS, FAIRY_EYE_WIDTH, piLogoLines, piWordmark, supportsPiLogo } from "./components/pi-logo.js";'''
+
+EYE_CLASS_OLD = '''function isCustomSessionEntry(item) {'''
+EYE_CLASS_NEW = '''/** Renders the Fairy-eye logo centered horizontally within the available width. */
+class FairyEyeLogo extends Text {
+    constructor(animation) {
+        super("", 0, 0);
+        this.animation = animation;
+    }
+    render(width) {
+        const lines = piLogoLines(this.animation.frame);
+        const leftPad = Math.max(0, Math.floor((width - FAIRY_EYE_WIDTH) / 2));
+        this.setText(lines.map((line) => " ".repeat(leftPad) + line).join("\\n"));
+        return super.render(width);
+    }
+}
+function isCustomSessionEntry(item) {'''
+
+FIELDS_OLD = '''    // Built-in header (logo + keybinding hints + changelog)
+    builtInHeader = undefined;
+    // Custom header from extension (undefined = use built-in header)'''
+FIELDS_NEW = '''    // Built-in header (version line); the big logo lives in the body above it
+    builtInHeader = undefined;
+    // Animated Fairy-eye logo component and its blink timer
+    bodyLogo = undefined;
+    logoAnimationTimer = undefined;
+    // Custom header from extension (undefined = use built-in header)'''
+
+HEADER_OLD = r'''        // Add header with keybindings from config (unless silenced)
+        if (this.shouldShowStartupHeader()) {
+            const showDetails = this.shouldShowStartupDetails();
+            // Built on demand so the header follows theme changes. The logo's first line carries the version,
+            // its second line the first line of key hints. Terminals that cannot render the logo get a
+            // "Pi vX" line instead, with the key hints below it.
+            const showLogo = supportsPiLogo();
+            const withLogo = (hints) => {
+                if (!showLogo)
+                    return `${piWordmark()} ${theme.fg("dim", `v${this.version}`)}\n${hints}`;
+                const [top, bottom] = piLogoLines();
+                return `${top} ${theme.fg("dim", `v${this.version}`)}\n${bottom} ${hints}`;
+            };
+            // Build startup instructions using keybinding hint helpers
+            const hint = (keybinding, description) => keyHint(keybinding, description);
+            const expandedInstructions = () => [
+                hint("app.interrupt", "to interrupt"),
+                hint("app.clear", "to clear"),
+                rawKeyHint(`${keyText("app.clear")} twice`, "to exit"),
+                hint("app.exit", "to exit (empty)"),
+                hint("app.suspend", "to suspend"),
+                keyHint("tui.editor.deleteToLineEnd", "to delete to end"),
+                hint("app.thinking.cycle", "to cycle thinking level"),
+                rawKeyHint(`${keyText("app.model.cycleForward")}/${keyText("app.model.cycleBackward")}`, "to cycle models"),
+                hint("app.model.select", "to select model"),
+                hint("app.tools.expand", "to expand tools"),
+                hint("app.thinking.toggle", "to expand thinking"),
+                hint("app.editor.external", "for external editor"),
+                rawKeyHint("/", "for commands"),
+                rawKeyHint("!", "to run bash"),
+                rawKeyHint("!!", "to run bash (no context)"),
+                hint("app.message.followUp", "to queue follow-up"),
+                hint("app.message.dequeue", "to edit all queued messages"),
+                hint("app.clipboard.pasteImage", "to paste files on macOS, images, or text"),
+                rawKeyHint("drop files", "to attach"),
+            ].join("\n");
+            const compactInstructions = () => [
+                hint("app.interrupt", "interrupt"),
+                rawKeyHint(`${keyText("app.clear")}/${keyText("app.exit")}`, "clear/exit"),
+                rawKeyHint("/", "commands"),
+                rawKeyHint("!", "bash"),
+                hint("app.tools.expand", "more"),
+            ].join(theme.fg("muted", " · "));
+            const compactOnboarding = () => theme.fg("dim", `Press ${keyText("app.tools.expand")} to show full startup help${showDetails ? " and loaded resources" : ""}.`);
+            const onboarding = () => theme.fg("dim", `Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.`);
+            const header = new BuiltInHeader(() => `${withLogo(compactInstructions())}\n${compactOnboarding()}\n\n${onboarding()}`, () => `${withLogo(expandedInstructions())}\n\n${onboarding()}`, this.getStartupExpansionState(), 1, 0);
+            if (showLogo)
+                header.onLogoClick = (column, row) => playPiLogo3d(this.renderer, column, row);
+            this.builtInHeader = header;
+            // Setup UI layout
+            this.headerContainer.addChild(new Spacer(1));
+            this.headerContainer.addChild(this.builtInHeader);
+            this.headerContainer.addChild(new Spacer(1));
+        }'''
+
+HEADER_NEW = r'''        // Startup header: a big animated Fairy eye in the body, with the version number below it.
+        if (this.shouldShowStartupHeader()) {
+            const showLogo = supportsPiLogo();
+            const versionLine = () => (showLogo
+                ? theme.fg("dim", `v${this.version}`)
+                : `${piWordmark()} ${theme.fg("dim", `v${this.version}`)}`);
+            const header = new BuiltInHeader(versionLine, versionLine, this.getStartupExpansionState(), 1, 0);
+            this.builtInHeader = header;
+            // Setup UI layout: spacer, animated eye, version line, spacer.
+            this.headerContainer.addChild(new Spacer(1));
+            if (showLogo) {
+                const animation = { frame: 0 };
+                const logo = new FairyEyeLogo(animation);
+                this.bodyLogo = logo;
+                this.headerContainer.addChild(logo);
+                this.startLogoAnimation(logo, animation);
+            }
+            this.headerContainer.addChild(this.builtInHeader);
+            this.headerContainer.addChild(new Spacer(1));
+        }'''
+
+ANIMATION_OLD = '''    stop(fullscreenExitOutput = this.settingsManager.getFullscreenExitOutput()) {
+        this.disposeActiveSelector();'''
+
+ANIMATION_NEW = r'''    /**
+     * Cycle through the four reference poses: open, angry left, angry right, then a slightly wider
+     * angry look ahead. Longer holds on the open and forward poses keep the motion deliberate.
+     */
+    startLogoAnimation(component, animation) {
+        const FRAME_HOLD_TICKS = [16, 8, 8, 12];
+        const sequence = FRAME_HOLD_TICKS.flatMap((hold, frame) => [
+            ...Array(hold).fill(frame),
+            ...Array.from({ length: FAIRY_EYE_TRANSITION_STEPS - 1 }, (_, step) => frame + (step + 1) / FAIRY_EYE_TRANSITION_STEPS),
+        ]);
+        const tickMs = 110;
+        let tick = 0;
+        this.stopLogoAnimation();
+        const timer = setInterval(() => {
+            if (!this.isInitialized) {
+                clearInterval(timer);
+                return;
+            }
+            tick += 1;
+            const frame = sequence[tick % sequence.length];
+            if (frame === animation.frame)
+                return;
+            animation.frame = frame;
+            component.invalidate();
+            this.ui.requestRender();
+        }, tickMs);
+        timer.unref?.();
+        this.logoAnimationTimer = timer;
+    }
+    stopLogoAnimation() {
+        if (this.logoAnimationTimer) {
+            clearInterval(this.logoAnimationTimer);
+            this.logoAnimationTimer = undefined;
+        }
+    }
+    stop(fullscreenExitOutput = this.settingsManager.getFullscreenExitOutput()) {
+        this.stopLogoAnimation();
+        this.disposeActiveSelector();'''
+
+HUNKS = [
+    ("import", FAIRY_IMPORT_OLD, FAIRY_IMPORT_NEW),
+    ("FairyEyeLogo class", EYE_CLASS_OLD, EYE_CLASS_NEW),
+    ("animation fields", FIELDS_OLD, FIELDS_NEW),
+    ("startup header", HEADER_OLD, HEADER_NEW),
+    ("logo animation", ANIMATION_OLD, ANIMATION_NEW),
+]
+
+MARKERS = ("FAIRY_EYE_WIDTH", "class FairyEyeLogo", "startLogoAnimation")
+present = [marker in text for marker in MARKERS]
+if all(present):
+    print("interactive-mode: already patched; left untouched")
+    raise SystemExit(0)
+if any(present):
+    print("interactive-mode: partially patched; refusing to continue", file=sys.stderr)
+    raise SystemExit(2)
+
+for name, old, new in HUNKS:
+    count = text.count(old)
+    if count != 1:
+        print(
+            f"interactive-mode: hunk '{name}' anchor found {count} times (expected 1).\n"
+            "pi's interactive-mode changed upstream; rebase the fairy-eye hunks before applying.",
+            file=sys.stderr,
+        )
+        raise SystemExit(3)
+    text = text.replace(old, new, 1)
+
+path.write_text(text)
+print("interactive-mode: applied 5 fairy-eye hunks")
+PY
+fi
+
+# --- 3. verify ---------------------------------------------------------------
+
+if (( DRY_RUN )); then
+  printf 'dry run complete; nothing changed\n'
+  exit 0
+fi
+
+if (( ! CHANGED )); then
+  [[ -d $BACKUP ]] && find "$BACKUP" -depth -type d -empty -delete 2>/dev/null || true
+  printf 'fairy-eye already up to date for %s\n' "$PKG"
+  printf 'nothing to do; restart pi if it was already running.\n'
+  exit 0
+fi
+
+for rel in dist/bundle/cli.js dist/modes/interactive/components/pi-logo.js "$MODE"; do
+  if [[ $rel == /* ]]; then
+    node --check "$rel" || die "syntax check failed: $rel"
+  else
+    node --check "$PKG/$rel" || die "syntax check failed: $rel"
+  fi
+done
+
+printf 'fairy-eye applied to %s\n' "$PKG"
+printf 'backup: %s\n' "$BACKUP"
+printf 'restart pi to see the startup screen.\n'
