@@ -49,6 +49,7 @@ gba-cmake
 gba-examples
 gba-pkg-config
 gba-tools
+gdb
 general-tools
 gimp
 git
@@ -78,7 +79,6 @@ less
 lib32-glew
 lib32-vulkan-intel
 libfat-gba
-libfprint
 libgba
 libtonc
 libva-intel-driver
@@ -109,7 +109,6 @@ nvidia-utils
 nwg-look
 obsidian
 openbsd-netcat
-openssh
 os-prober
 otf-font-awesome
 otf-ipafont
@@ -120,6 +119,7 @@ pipewire-pulse
 platformio-core
 pnpm
 polkit-kde-agent
+poppler
 power-profiles-daemon
 powertop
 python-matplotlib
@@ -136,6 +136,7 @@ rmpc
 rofi
 slurp
 steam
+sudo
 tailscale
 thunar
 timeshift
@@ -149,13 +150,13 @@ unrar
 unzip
 vim
 virtualbox
-vulkan-intel
 waybar
 wireplumber
 wl-clipboard
 wofi
 xclip
 xdg-desktop-portal-hyprland
+xf86-video-intel
 xorg-xinit
 yt-dlp
 zip

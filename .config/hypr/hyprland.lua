@@ -231,7 +231,11 @@ hl.animation({ leaf = "zoomFactor", enabled = true, speed = 7, bezier = "quick" 
 hl.on("hyprland.start", function()
     hl.exec_cmd("waybar")
     hl.exec_cmd("swww init")
-    hl.exec_cmd("fcitx5 -d")
+    -- xwayland:force_zero_scaling makes X11 clients (QQ) believe the screen is
+    -- 1:1 physical px at 96 DPI, so fcitx5's X11 candidate window renders at
+    -- half size. Xft.dpi=192 doubles it (fcitx5 scale = dpi/96 = 2) to match
+    -- the eDP-1 scale=2. Must be set before fcitx5 starts, hence the chain.
+    hl.exec_cmd([[sh -c 'until xrdb -query >/dev/null 2>&1; do sleep 0.1; done; printf "Xft.dpi: 192\n" | xrdb -merge -; exec fcitx5 -d']])
     hl.exec_cmd("nm-applet --indicator")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
 
