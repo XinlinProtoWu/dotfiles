@@ -1,9 +1,10 @@
 {
-  "lastChangelogVersion": "1.9.0",
+  "lastChangelogVersion": "1.9.1",
   "theme": "dark/dark",
   "defaultProvider": "auto",
   "defaultModel": "smart",
   "packages": [
     "npm:pi-undo-redo"
-  ]
+  ],
+  "radiusIntroShown": true
 }
